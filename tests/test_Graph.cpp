@@ -1,17 +1,26 @@
 #include <gtest/gtest.h>
 #include "Graph.hpp"
 #include "GraphAlgorithms.hpp"
+#include "HashTable.hpp"
+#include "IDictionary.hpp"
+#include <functional>
+#include <memory>
+#include <string>
+#include <stdexcept>
+#include <utility>
 
 size_t HashString(const std::string& key) {
     return std::hash<std::string>{}(key);
 }
 
 size_t HashInt(const int& key) {
-    return static_cast<size_t>(key);
+    return std::hash<int>{}(key);
 }
 
 TEST(GraphTest, TestEmptyGraph) {
-    Graph<std::string, int> graph(4, HashString);
+
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     EXPECT_EQ(graph.VertexCount(), 0u);
     EXPECT_EQ(graph.EdgeCount(), 0u);
@@ -20,7 +29,9 @@ TEST(GraphTest, TestEmptyGraph) {
 }
 
 TEST(GraphTest, TestAddVertex) {
-    Graph<std::string, int> graph(16, HashString);
+
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
@@ -40,24 +51,9 @@ TEST(GraphTest, TestAddVertex) {
     EXPECT_EQ(graph.EdgeCount(), 0u);
 }
 
-TEST(GraphTest, TestVertexIds) {
-    Graph<std::string, int> graph(4, HashString);
-
-    graph.AddVertex("A");
-    graph.AddVertex("B");
-    graph.AddVertex("C");
-
-    EXPECT_EQ(graph.GetVertexId("A"), 0u);
-    EXPECT_EQ(graph.GetVertexId("B"), 1u);
-    EXPECT_EQ(graph.GetVertexId("C"), 2u);
-
-    EXPECT_EQ(graph.GetVertexName(0), "A");
-    EXPECT_EQ(graph.GetVertexName(1), "B");
-    EXPECT_EQ(graph.GetVertexName(2), "C");
-}
-
 TEST(GraphTest, TestAddEdge) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
@@ -67,37 +63,39 @@ TEST(GraphTest, TestAddEdge) {
     EXPECT_EQ(graph.VertexCount(), 2u);
     EXPECT_EQ(graph.EdgeCount(), 1u);
     
-    const auto& neighbours = graph.GetNeighbours(0);
+    const auto& neighbours = graph.GetNeighbours("A");
 
     ASSERT_EQ(neighbours.GetLength(), 1u);
 
-    EXPECT_EQ(neighbours[0].to, 1u);
+    EXPECT_EQ(neighbours[0].to, "B");
     EXPECT_EQ(neighbours[0].weight, 5);
 }
 
 TEST(GraphTest, TestEdgeSymmetry) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
     
     graph.AddEdge("A", "B", 10);
 
-    const auto& neighbours0 = graph.GetNeighbours(0);
+    const auto& neighbours0 = graph.GetNeighbours("A");
     ASSERT_EQ(neighbours0.GetLength(), 1u);
 
-    const auto& neighbours1 = graph.GetNeighbours(1);
+    const auto& neighbours1 = graph.GetNeighbours("B");
     ASSERT_EQ(neighbours1.GetLength(), 1u);
 
-    EXPECT_EQ(neighbours0[0].to, 1u);
+    EXPECT_EQ(neighbours0[0].to, "B");
     EXPECT_EQ(neighbours0[0].weight, 10);
 
-    EXPECT_EQ(neighbours1[0].to, 0u);
+    EXPECT_EQ(neighbours1[0].to, "A");
     EXPECT_EQ(neighbours1[0].weight, 10);
 }
 
 TEST(GraphTest, TestHasEdge) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
@@ -119,7 +117,8 @@ TEST(GraphTest, TestHasEdge) {
 }
 
 TEST(GraphTest, TestIsolatedVertex) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
@@ -132,13 +131,14 @@ TEST(GraphTest, TestIsolatedVertex) {
     EXPECT_FALSE(graph.HasEdge("A", "C"));
     EXPECT_FALSE(graph.HasEdge("C", "A"));
 
-    const auto& neighbours = graph.GetNeighbours(2);
+    const auto& neighbours = graph.GetNeighbours("C");
 
     EXPECT_EQ(neighbours.GetLength(), 0u);
 }
 
 TEST(GraphTest, TestZeroWeight) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
@@ -147,45 +147,48 @@ TEST(GraphTest, TestZeroWeight) {
 
     EXPECT_TRUE(graph.HasEdge("A", "B"));
 
-    const auto& neighbours = graph.GetNeighbours(0);
+    const auto& neighbours = graph.GetNeighbours("A");
 
-    EXPECT_EQ(neighbours[0].to, 1u);
+    ASSERT_EQ(neighbours.GetLength(), 1u);
+    EXPECT_EQ(neighbours[0].to, "B");
     EXPECT_EQ(neighbours[0].weight, 0);
 }
 
 TEST(GraphTest, TestDuplicateEdge) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
 
     graph.AddEdge("A", "B", 5);
 
-    EXPECT_THROW(graph.AddEdge("A", "B", 10), std::logic_error);
+    EXPECT_THROW(graph.AddEdge("A", "B", 10), std::invalid_argument);
 
     EXPECT_EQ(graph.VertexCount(), 2u);
     EXPECT_EQ(graph.EdgeCount(), 1u);
 
-    const auto& neighbours = graph.GetNeighbours(0);
+    const auto& neighbours = graph.GetNeighbours("A");
 
     ASSERT_EQ(neighbours.GetLength(), 1u);
     EXPECT_EQ(neighbours[0].weight, 5);
 }
 
 TEST(GraphTest, TestReverseDuplicateEdge) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
 
     graph.AddEdge("A", "B", 5);
 
-    EXPECT_THROW(graph.AddEdge("B", "A", 10), std::logic_error);
+    EXPECT_THROW(graph.AddEdge("B", "A", 10), std::invalid_argument);
 
     EXPECT_EQ(graph.EdgeCount(), 1u);
 
-    const auto& neighbours0 = graph.GetNeighbours(0);
-    const auto& neighbours1 = graph.GetNeighbours(1);
+    const auto& neighbours0 = graph.GetNeighbours("A");
+    const auto& neighbours1 = graph.GetNeighbours("B");
 
     ASSERT_EQ(neighbours0.GetLength(), 1u);
     ASSERT_EQ(neighbours1.GetLength(), 1u);
@@ -195,21 +198,23 @@ TEST(GraphTest, TestReverseDuplicateEdge) {
 }
 
 TEST(GraphTest, TestSelfLoop) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
 
-    EXPECT_THROW(graph.AddEdge("A", "A", 5), std::logic_error);
+    EXPECT_THROW(graph.AddEdge("A", "A", 5), std::invalid_argument);
 
     EXPECT_EQ(graph.VertexCount(), 1u);
     EXPECT_EQ(graph.EdgeCount(), 0u);
 
-    EXPECT_EQ(graph.GetNeighbours(0).GetLength(), 0u);
+    EXPECT_EQ(graph.GetNeighbours("A").GetLength(), 0u);
     EXPECT_FALSE(graph.HasEdge("A", "A"));
 }
 
 TEST(GraphTest, TestNegativeWeight) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
@@ -220,49 +225,30 @@ TEST(GraphTest, TestNegativeWeight) {
     EXPECT_EQ(graph.EdgeCount(), 0u);
 
     EXPECT_FALSE(graph.HasEdge("A", "B"));
-    EXPECT_EQ(graph.GetNeighbours(0).GetLength(), 0u);
-    EXPECT_EQ(graph.GetNeighbours(1).GetLength(), 0u);
+    EXPECT_EQ(graph.GetNeighbours("A").GetLength(), 0u);
+    EXPECT_EQ(graph.GetNeighbours("B").GetLength(), 0u);
 }
 
 TEST(GraphTest, TestInvalidVertex) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
 
-    EXPECT_THROW(graph.AddEdge("A", "B", 5), std::out_of_range);
+    EXPECT_THROW(graph.AddEdge("A", "B", 5), std::invalid_argument);
 
-    EXPECT_THROW(graph.AddEdge("B", "A", 5), std::out_of_range);
+    EXPECT_THROW(graph.AddEdge("B", "A", 5), std::invalid_argument);
 
     EXPECT_EQ(graph.VertexCount(), 1u);
     EXPECT_EQ(graph.EdgeCount(), 0u);
 
     EXPECT_FALSE(graph.HasVertex("B"));
-    EXPECT_EQ(graph.GetNeighbours(0).GetLength(), 0u);
-}
-
-TEST(GraphTest, TestInvalidVertexId) {
-    Graph<std::string, int> graph(4, HashString);
-
-    graph.AddVertex("A");
-
-    EXPECT_THROW(graph.GetVertexId("B"), std::out_of_range);
-
-    EXPECT_THROW(graph.HasEdge("A", "B"), std::out_of_range);
-
-    EXPECT_THROW(graph.HasEdge("B", "A"), std::out_of_range);
-}
-
-TEST(GraphTest, TestInvalidIndex) {
-    Graph<std::string, int> graph(4, HashString);
-
-    graph.AddVertex("A");
-
-    EXPECT_ANY_THROW(graph.GetVertexName(1));
-    EXPECT_ANY_THROW(graph.GetNeighbours(1));
+    EXPECT_EQ(graph.GetNeighbours("A").GetLength(), 0u);
 }
 
 TEST(GraphTest, TestHasEdgeDifferentDegrees) {
-    Graph<std::string, int> graph(4, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     graph.AddVertex("A");
     graph.AddVertex("B");
@@ -287,11 +273,12 @@ TEST(GraphTest, TestHasEdgeDifferentDegrees) {
     EXPECT_EQ(graph.VertexCount(), 5u);
     EXPECT_EQ(graph.EdgeCount(), 4u);
 
-    EXPECT_EQ(graph.GetNeighbours(0).GetLength(), 4u);
+    EXPECT_EQ(graph.GetNeighbours("A").GetLength(), 4u);
 }
 
 TEST(GraphTest, TestLargeGraph) {
-    Graph<std::string, int> graph(16, HashString);
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
     const size_t N = 1000;
 
@@ -308,28 +295,26 @@ TEST(GraphTest, TestLargeGraph) {
 
     for (size_t i = 0; i < N; i++) {
         EXPECT_TRUE(graph.HasVertex(std::to_string(i)));
-        EXPECT_EQ(graph.GetVertexId(std::to_string(i)), i);
-        EXPECT_EQ(graph.GetVertexName(i), std::to_string(i));
 
-        const auto& neighbours = graph.GetNeighbours(i);
+        const auto& neighbours = graph.GetNeighbours(std::to_string(i));
 
         if (i == 0) {
             ASSERT_EQ(neighbours.GetLength(), 1u);
 
-            EXPECT_EQ(neighbours[0].to, 1u);
+            EXPECT_EQ(neighbours[0].to, "1");
             EXPECT_EQ(neighbours[0].weight, 5);
         }
         else if (i == N - 1) {
             ASSERT_EQ(neighbours.GetLength(), 1u);
 
-            EXPECT_EQ(neighbours[0].to, N - 2);
+            EXPECT_EQ(neighbours[0].to, std::to_string(N - 2));
             EXPECT_EQ(neighbours[0].weight, 5);
         }
         else {
             ASSERT_EQ(neighbours.GetLength(), 2u);
 
-            EXPECT_EQ(neighbours[0].to, i - 1);
-            EXPECT_EQ(neighbours[1].to, i + 1);
+            EXPECT_EQ(neighbours[0].to, std::to_string(i - 1));
+            EXPECT_EQ(neighbours[1].to, std::to_string(i + 1));
 
             EXPECT_EQ(neighbours[0].weight, 5);
             EXPECT_EQ(neighbours[1].weight, 5);
@@ -343,12 +328,119 @@ TEST(GraphTest, TestLargeGraph) {
     }
 }
 
-TEST(GraphTest, TestBFSClassic) {
-    Graph<int, int> graph(4, HashInt);
+TEST(GraphTest, TestNullDictionary) {
+    using StringGraph = Graph<std::string, int>;
 
-    for (size_t i = 0; i < 6; i++) {
-        graph.AddVertex(i);
+    EXPECT_THROW(StringGraph{nullptr}, std::invalid_argument);
+}
+
+TEST(GraphTest, TestNonEmptyDictionary) {
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(100, HashString);
+    dictionary->Add("A", Vertex<std::string, int>{});
+
+    using StringGraph = Graph<std::string, int>;
+
+    EXPECT_THROW(StringGraph{std::move(dictionary)}, std::invalid_argument);
+}
+
+TEST(GraphTest, TestGetVerticesEmpty) {
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(4, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
+
+    EXPECT_EQ(graph.GetVertices().GetLength(), 0u);
+}
+
+TEST(GraphTest, TestGetVertices) {
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(4, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
+
+    graph.AddVertex("Moscow");
+    graph.AddVertex("Tver");
+    graph.AddVertex("Stavropol");
+    graph.AddVertex("Kazan");
+    graph.AddEdge("Moscow", "Tver", 180);
+
+    auto keys = graph.GetVertices();
+
+    ASSERT_EQ(keys.GetLength(), 4u);
+
+    size_t moscow = 0, tver = 0, stavropol = 0, kazan = 0;
+
+    for (size_t i = 0; i < keys.GetLength(); i++) {
+        if (keys[i] == "Moscow")
+            moscow++;
+        else if (keys[i] == "Tver")
+            tver++;
+        else if (keys[i] == "Stavropol")
+            stavropol++;
+        else if (keys[i] == "Kazan")
+            kazan++;
+        else
+            ADD_FAILURE() << "Unexpected vertex key: " << keys[i];
     }
+
+    EXPECT_EQ(moscow, 1u);
+    EXPECT_EQ(tver, 1u);
+    EXPECT_EQ(stavropol, 1u);
+    EXPECT_EQ(kazan, 1u);
+}
+
+TEST(GraphTest, TestMissingVertexQueries) {
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(4, HashString);
+    Graph<std::string, int> graph(std::move(dictionary));
+
+    graph.AddVertex("A");
+
+    EXPECT_FALSE(graph.HasEdge("A", "B"));
+    EXPECT_FALSE(graph.HasEdge("B", "A"));
+    EXPECT_FALSE(graph.HasEdge("B", "C"));
+
+    EXPECT_THROW(graph.GetNeighbours("B"), std::out_of_range);
+}
+
+TEST(GraphTest, TestNonSequentialIntegerKeys) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, double>>>(4, HashInt);
+    Graph<int, double> graph(std::move(dictionary));
+
+    graph.AddVertex(-10);
+    graph.AddVertex(42);
+    graph.AddVertex(1000);
+
+    graph.AddEdge(-10, 1000, 2.5);
+
+    EXPECT_EQ(graph.VertexCount(), 3u);
+    EXPECT_EQ(graph.EdgeCount(), 1u);
+    EXPECT_TRUE(graph.HasEdge(-10, 1000));
+    EXPECT_TRUE(graph.HasEdge(1000, -10));
+    EXPECT_FALSE(graph.HasEdge(-10, 42));
+
+    const auto& first = graph.GetNeighbours(-10);
+    const auto& second = graph.GetNeighbours(1000);
+
+    ASSERT_EQ(first.GetLength(), 1u);
+    ASSERT_EQ(second.GetLength(), 1u);
+
+    EXPECT_EQ(first[0].to, 1000);
+    EXPECT_DOUBLE_EQ(first[0].weight, 2.5);
+    EXPECT_EQ(second[0].to, -10);
+    EXPECT_DOUBLE_EQ(second[0].weight, 2.5);
+    EXPECT_EQ(graph.GetNeighbours(42).GetLength(), 0u);
+}
+
+static size_t BFSHashInt(const int& key) {
+    return std::hash<int>{}(key);
+}
+
+static size_t BFSHashString(const std::string& key) {
+    return std::hash<std::string>{}(key);
+}
+
+TEST(BFSTest, TestBFSClassic) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, BFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
+
+    for (int i = 0; i < 6; i++)
+        graph.AddVertex(i);
 
     graph.AddEdge(0, 1, 3);
     graph.AddEdge(0, 2, 3);
@@ -360,17 +452,16 @@ TEST(GraphTest, TestBFSClassic) {
 
     ASSERT_EQ(result.GetLength(), 6u);
 
-    for (size_t i = 0; i < 6; i++) {
+    for (int i = 0; i < 6; i++)
         EXPECT_EQ(result[i], i);
-    }
 }
 
-TEST(GraphTest, TestBFSCycle) {
-    Graph<int, int> graph(4, HashInt);
+TEST(BFSTest, TestBFSCycle) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, BFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 5; i++)
         graph.AddVertex(i);
-    }
 
     graph.AddEdge(0, 1, 0);
     graph.AddEdge(1, 2, 0);
@@ -387,12 +478,12 @@ TEST(GraphTest, TestBFSCycle) {
     EXPECT_EQ(result[3], 2);
 }
 
-TEST(GraphTest, TestBFSDisconnected) {
-    Graph<int, int> graph(4, HashInt);
+TEST(BFSTest, TestBFSDisconnected) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, BFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 5; i++)
         graph.AddVertex(i);
-    }
 
     graph.AddEdge(0, 1, 0);
     graph.AddEdge(1, 2, 0);
@@ -400,49 +491,50 @@ TEST(GraphTest, TestBFSDisconnected) {
 
     auto result = BFS(graph, 0);
 
-    ASSERT_EQ(result.GetLength(), 3);
+    ASSERT_EQ(result.GetLength(), 3u);
 
     EXPECT_EQ(result[0], 0);
     EXPECT_EQ(result[1], 1);
-    EXPECT_EQ(result[2], 2);    
+    EXPECT_EQ(result[2], 2);
 }
 
-TEST(GraphTest, TestBFSIsolated) {
-    Graph<int, int> graph(4, HashInt);
+TEST(BFSTest, TestBFSIsolated) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, BFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 3; i++)
         graph.AddVertex(i);
-    }
 
     graph.AddEdge(0, 1, 0);
 
     auto result = BFS(graph, 2);
 
     ASSERT_EQ(result.GetLength(), 1u);
-
     EXPECT_EQ(result[0], 2);
 }
 
-TEST(GraphTest, TestBFSSingleVertex) {
-    Graph<int, int> graph(4, HashInt);
+TEST(BFSTest, TestBFSSingleVertex) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, BFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
     graph.AddVertex(0);
 
     auto result = BFS(graph, 0);
-    
-    ASSERT_EQ(result.GetLength(), 1u);
 
+    ASSERT_EQ(result.GetLength(), 1u);
     EXPECT_EQ(result[0], 0);
 }
 
-TEST(GraphTest, TestBFSEmptyGraph) {
-    Graph<int, int> graph(4, HashInt);
+TEST(BFSTest, TestBFSEmptyGraph) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, BFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
     EXPECT_THROW(BFS(graph, 0), std::out_of_range);
 }
 
-TEST(GraphTest, TestBFSInvalidStart) {
-    Graph<int, int> graph(4, HashInt);
+TEST(BFSTest, TestBFSInvalidStart) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, BFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
     graph.AddVertex(0);
     graph.AddVertex(1);
@@ -451,13 +543,12 @@ TEST(GraphTest, TestBFSInvalidStart) {
     EXPECT_THROW(BFS(graph, 3), std::out_of_range);
 }
 
-TEST(GraphTest, TestBFSAnotherStart) {
-    Graph<int, int> graph(4, HashInt);
+TEST(BFSTest, TestBFSAnotherStart) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, BFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
-    graph.AddVertex(0);
-    graph.AddVertex(1);
-    graph.AddVertex(2);
-    graph.AddVertex(3);
+    for (int i = 0; i < 4; i++)
+        graph.AddVertex(i);
 
     graph.AddEdge(0, 1, 0);
     graph.AddEdge(1, 2, 0);
@@ -473,17 +564,61 @@ TEST(GraphTest, TestBFSAnotherStart) {
     EXPECT_EQ(result[3], 0);
 }
 
-TEST(GraphTest, TestDFSClassic) {
-    Graph<int, int> graph(4, HashInt);
+TEST(BFSTest, TestBFSStringKeys) {
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(4, BFSHashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
-    for (size_t i = 0; i < 6; i++) 
+    graph.AddVertex("Moscow");
+    graph.AddVertex("Tver");
+    graph.AddVertex("Kazan");
+    graph.AddVertex("Stavropol");
+    graph.AddVertex("Sochi");
+
+    graph.AddEdge("Moscow", "Tver", 180);
+    graph.AddEdge("Moscow", "Kazan", 800);
+    graph.AddEdge("Tver", "Stavropol", 1500);
+    graph.AddEdge("Kazan", "Stavropol", 1300);
+
+    auto result = BFS(graph, std::string("Moscow"));
+
+    ASSERT_EQ(result.GetLength(), 4u);
+
+    EXPECT_EQ(result[0], "Moscow");
+    EXPECT_EQ(result[1], "Tver");
+    EXPECT_EQ(result[2], "Kazan");
+    EXPECT_EQ(result[3], "Stavropol");
+}
+
+#include <gtest/gtest.h>
+#include "Graph.hpp"
+#include "HashTable.hpp"
+#include "GraphAlgorithms.hpp"
+
+#include <memory>
+#include <functional>
+#include <string>
+#include <stdexcept>
+
+static size_t DFSHashInt(const int& key) {
+    return std::hash<int>{}(key);
+}
+
+static size_t DFSHashString(const std::string& key) {
+    return std::hash<std::string>{}(key);
+}
+
+TEST(DFSTest, TestDFSClassic) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, DFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
+
+    for (int i = 0; i < 6; i++)
         graph.AddVertex(i);
-    
-    graph.AddEdge(0, 1, 0);
-    graph.AddEdge(0, 2, 0);
-    graph.AddEdge(1, 3, 0);
-    graph.AddEdge(1, 4, 0);
-    graph.AddEdge(2, 5, 0);
+
+    graph.AddEdge(0, 1, 3);
+    graph.AddEdge(0, 2, 3);
+    graph.AddEdge(1, 3, 3);
+    graph.AddEdge(1, 4, 3);
+    graph.AddEdge(2, 5, 3);
 
     auto result = DFS(graph, 0);
 
@@ -497,13 +632,12 @@ TEST(GraphTest, TestDFSClassic) {
     EXPECT_EQ(result[5], 5);
 }
 
-TEST(GraphTest, TestDFSCycle) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DFSTest, TestDFSCycle) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, DFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
-    graph.AddVertex(0);
-    graph.AddVertex(1);
-    graph.AddVertex(2);
-    graph.AddVertex(3);
+    for (int i = 0; i < 4; i++)
+        graph.AddVertex(i);
 
     graph.AddEdge(0, 1, 0);
     graph.AddEdge(1, 2, 0);
@@ -520,12 +654,12 @@ TEST(GraphTest, TestDFSCycle) {
     EXPECT_EQ(result[3], 3);
 }
 
-TEST(GraphTest, TestDFSDisconnected) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DFSTest, TestDFSDisconnected) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, DFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
-    for (size_t i = 0; i < 5; i++) {
+    for (int i = 0; i < 5; i++)
         graph.AddVertex(i);
-    }
 
     graph.AddEdge(0, 1, 0);
     graph.AddEdge(1, 2, 0);
@@ -540,42 +674,43 @@ TEST(GraphTest, TestDFSDisconnected) {
     EXPECT_EQ(result[2], 2);
 }
 
-TEST(GraphTest, TestDFSIsolated) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DFSTest, TestDFSIsolated) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, DFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
-    graph.AddVertex(0);
-    graph.AddVertex(1);
-    graph.AddVertex(2);
+    for (int i = 0; i < 3; i++)
+        graph.AddVertex(i);
 
     graph.AddEdge(0, 1, 0);
 
     auto result = DFS(graph, 2);
 
     ASSERT_EQ(result.GetLength(), 1u);
-
     EXPECT_EQ(result[0], 2);
 }
 
-TEST(GraphTest, TestDFSSingleVertex) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DFSTest, TestDFSSingleVertex) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, DFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
     graph.AddVertex(0);
 
     auto result = DFS(graph, 0);
 
     ASSERT_EQ(result.GetLength(), 1u);
-
     EXPECT_EQ(result[0], 0);
 }
 
-TEST(GraphTest, TestDFSEmptyGraph) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DFSTest, TestDFSEmptyGraph) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, DFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
     EXPECT_THROW(DFS(graph, 0), std::out_of_range);
 }
 
-TEST(GraphTest, TestDFSInvalidStart) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DFSTest, TestDFSInvalidStart) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, DFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
     graph.AddVertex(0);
     graph.AddVertex(1);
@@ -584,13 +719,12 @@ TEST(GraphTest, TestDFSInvalidStart) {
     EXPECT_THROW(DFS(graph, 3), std::out_of_range);
 }
 
-TEST(GraphTest, TestDFSAnotherStart) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DFSTest, TestDFSAnotherStart) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, DFSHashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
-    graph.AddVertex(0);
-    graph.AddVertex(1);
-    graph.AddVertex(2);
-    graph.AddVertex(3);
+    for (int i = 0; i < 4; i++)
+        graph.AddVertex(i);
 
     graph.AddEdge(0, 1, 0);
     graph.AddEdge(1, 2, 0);
@@ -606,288 +740,274 @@ TEST(GraphTest, TestDFSAnotherStart) {
     EXPECT_EQ(result[3], 0);
 }
 
-TEST(GraphTest, TestComponentBasic) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DFSTest, TestDFSStringKeys) {
+    auto dictionary = std::make_unique<HashTable<std::string, Vertex<std::string, int>>>(4, DFSHashString);
+    Graph<std::string, int> graph(std::move(dictionary));
 
-    graph.AddVertex(0);
-    graph.AddVertex(1);
-    graph.AddVertex(2);
-    graph.AddVertex(3);
-    graph.AddVertex(4);
-    graph.AddVertex(5);
-    graph.AddVertex(6);
+    graph.AddVertex("Moscow");
+    graph.AddVertex("Tver");
+    graph.AddVertex("Kazan");
+    graph.AddVertex("Stavropol");
+    graph.AddVertex("Sochi");
 
-    graph.AddEdge(0, 1, 0);
-    graph.AddEdge(0, 2, 0);
-    graph.AddEdge(1, 3, 0);
+    graph.AddEdge("Moscow", "Tver", 180);
+    graph.AddEdge("Moscow", "Kazan", 800);
+    graph.AddEdge("Tver", "Stavropol", 1500);
+    graph.AddEdge("Kazan", "Stavropol", 1300);
 
-    graph.AddEdge(4, 5, 0);
-
-    auto result = ConnectedComponents(graph);
-
-    ASSERT_EQ(result.GetLength(), 3u);
-
-    ASSERT_EQ(result[0].GetLength(), 4u);
-
-    EXPECT_EQ(result[0][0], 0u);
-    EXPECT_EQ(result[0][1], 1u);
-    EXPECT_EQ(result[0][2], 3u);
-    EXPECT_EQ(result[0][3], 2u);
-
-    ASSERT_EQ(result[1].GetLength(), 2u);
-
-    EXPECT_EQ(result[1][0], 4u);
-    EXPECT_EQ(result[1][1], 5u);
-
-    ASSERT_EQ(result[2].GetLength(), 1u);
-
-    EXPECT_EQ(result[2][0], 6u);
-}
-
-TEST(GraphTest, TestComponentsConnected) {
-    Graph<int, int> graph(4, HashInt);
-
-    graph.AddVertex(0);
-    graph.AddVertex(1);
-    graph.AddVertex(2);
-    graph.AddVertex(3);
-
-    graph.AddEdge(0, 1, 0);
-    graph.AddEdge(1, 2, 0);
-    graph.AddEdge(2, 3, 0);
-
-    auto result = ConnectedComponents(graph);
-
-    ASSERT_EQ(result.GetLength(), 1u);
-
-    ASSERT_EQ(result[0].GetLength(), 4u);
-
-    EXPECT_EQ(result[0][0], 0u);
-    EXPECT_EQ(result[0][1], 1u);
-    EXPECT_EQ(result[0][2], 2u);
-    EXPECT_EQ(result[0][3], 3u);
-}
-
-TEST(GraphTest, TestComponentsIsolated) {
-    Graph<int, int> graph(4, HashInt);
-
-    graph.AddVertex(0);
-    graph.AddVertex(1);
-    graph.AddVertex(2);
-    graph.AddVertex(3);
-
-    auto result = ConnectedComponents(graph);
+    auto result = DFS(graph, std::string("Moscow"));
 
     ASSERT_EQ(result.GetLength(), 4u);
-    
-    EXPECT_EQ(result[0][0], 0u);
-    EXPECT_EQ(result[1][0], 1u);
-    EXPECT_EQ(result[2][0], 2u);
-    EXPECT_EQ(result[3][0], 3u);
+
+    EXPECT_EQ(result[0], "Moscow");
+    EXPECT_EQ(result[1], "Tver");
+    EXPECT_EQ(result[2], "Stavropol");
+    EXPECT_EQ(result[3], "Kazan");
 }
 
-TEST(GraphTest, TestComponentsEmpty) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DijkstraTest, ShortestPath) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
 
-    auto result = ConnectedComponents(graph);
-
-    EXPECT_EQ(result.GetLength(), 0u);
-}
-
-TEST(GraphTest, TestComponentsSingle) {
-    Graph<int, int> graph(4, HashInt);
+    Graph<int, int> graph(std::move(dictionary));
 
     graph.AddVertex(0);
+    graph.AddVertex(1);
+    graph.AddVertex(2);
+    graph.AddVertex(3);
 
-    auto result = ConnectedComponents(graph);
-
-    ASSERT_EQ(result.GetLength(), 1u);
-
-    EXPECT_EQ(result[0][0], 0u);
-}
-
-TEST(GraphTest, TestComponentsCycle) {
-    Graph<int, int> graph(4, HashInt);
-
-    for (size_t i = 0; i < 5; i++) {
-        graph.AddVertex(i);
-    }
-
-    graph.AddEdge(0, 1, 0);
-    graph.AddEdge(1, 2, 0);
-    graph.AddEdge(2, 0, 0);
-    graph.AddEdge(3, 4, 0);
-
-    auto result = ConnectedComponents(graph);
-
-    ASSERT_EQ(result.GetLength(), 2u);
-
-    EXPECT_EQ(result[0][0], 0u);
-    EXPECT_EQ(result[0][1], 1u);
-    EXPECT_EQ(result[0][2], 2u);
-
-    EXPECT_EQ(result[1][0], 3u);
-    EXPECT_EQ(result[1][1], 4u);
-}
-
-TEST(GraphTest, TestDijkstraBasic) {
-    Graph<int, int> graph(4, HashInt);
-
-    for (int i = 0; i < 5; i++)
-        graph.AddVertex(i);
-
-    graph.AddEdge(0, 1, 2);
-    graph.AddEdge(1, 2, 3);
-    graph.AddEdge(0, 2, 10);
-    graph.AddEdge(0, 3, 6);
-    graph.AddEdge(2, 3, 4);
+    graph.AddEdge(0, 1, 10);
+    graph.AddEdge(0, 2, 2);
+    graph.AddEdge(2, 1, 3);
+    graph.AddEdge(1, 3, 1);
+    graph.AddEdge(2, 3, 8);
 
     auto result = Dijkstra(graph, 0);
 
-    ASSERT_EQ(result.distances.GetLength(), 5u);
-    ASSERT_EQ(result.previous.GetLength(), 5u);
+    EXPECT_EQ(result.distances.Get(0), 0);
+    EXPECT_EQ(result.distances.Get(1), 5);
+    EXPECT_EQ(result.distances.Get(2), 2);
+    EXPECT_EQ(result.distances.Get(3), 6);
 
-    EXPECT_EQ(result.distances[0], 0);
-    EXPECT_EQ(result.distances[1], 2);
-    EXPECT_EQ(result.distances[2], 5);
-    EXPECT_EQ(result.distances[3], 6);
-    EXPECT_EQ(result.distances[4], std::numeric_limits<int>::max());
-
-    EXPECT_EQ(result.previous[0], std::numeric_limits<size_t>::max());
-    EXPECT_EQ(result.previous[1], 0u);
-    EXPECT_EQ(result.previous[2], 1u);
-    EXPECT_EQ(result.previous[3], 0u);
-    EXPECT_EQ(result.previous[4], std::numeric_limits<size_t>::max());
+    EXPECT_EQ(result.previous.Get(1), 2);
+    EXPECT_EQ(result.previous.Get(2), 0);
+    EXPECT_EQ(result.previous.Get(3), 1);
 }
 
-TEST(GraphTest, TestBellmanFordBasic) {
-    Graph<int, int> graph(4, HashInt);
+TEST(DijkstraTest, DisconnectedGraph) {
+    auto dictionary =
+        std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
+
+    graph.AddVertex(0);
+    graph.AddVertex(1);
+    graph.AddVertex(2);
+
+    graph.AddEdge(0, 1, 5);
+
+    auto result = Dijkstra(graph, 0);
+
+    EXPECT_EQ(result.distances.Get(1), 5);
+    EXPECT_FALSE(result.distances.ContainsKey(2));
+    EXPECT_FALSE(result.previous.ContainsKey(2));
+}
+
+TEST(DijkstraTest, SingleVertex) {
+    auto dictionary =
+        std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
+
+    graph.AddVertex(0);
+
+    auto result = Dijkstra(graph, 0);
+
+    EXPECT_EQ(result.distances.Get(0), 0);
+    EXPECT_EQ(result.distances.GetSize(), 1u);
+    EXPECT_EQ(result.previous.GetSize(), 0u);
+}
+
+TEST(DijkstraTest, InvalidStart) {
+    auto dictionary =
+        std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
+
+    graph.AddVertex(0);
+
+    EXPECT_THROW(Dijkstra(graph, 5), std::invalid_argument);
+}
+
+TEST(BellmanFordTest, ShortestPath) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
 
     for (int i = 0; i < 5; i++)
         graph.AddVertex(i);
 
-    graph.AddEdge(0, 1, 2);
-    graph.AddEdge(1, 2, 3);
-    graph.AddEdge(0, 2, 10);
-    graph.AddEdge(0, 3, 6);
-    graph.AddEdge(2, 3, 4);
-
-    auto result = BellmanFord(graph, 0);
-
-    ASSERT_EQ(result.distances.GetLength(), 5u);
-    ASSERT_EQ(result.previous.GetLength(), 5u);
-
-    EXPECT_EQ(result.distances[0], 0);
-    EXPECT_EQ(result.distances[1], 2);
-    EXPECT_EQ(result.distances[2], 5);
-    EXPECT_EQ(result.distances[3], 6);
-    EXPECT_EQ(result.distances[4],
-              std::numeric_limits<int>::max());
-
-    EXPECT_EQ(result.previous[1], 0u);
-    EXPECT_EQ(result.previous[2], 1u);
-    EXPECT_EQ(result.previous[3], 0u);
-}
-
-TEST(GraphTest, TestBellmanFordSingle) {
-    Graph<int, int> graph(4, HashInt);
-
-    graph.AddVertex(0);
-
-    auto result = BellmanFord(graph, 0);
-
-    ASSERT_EQ(result.distances.GetLength(), 1u);
-    EXPECT_EQ(result.distances[0], 0);
-    EXPECT_EQ(result.previous[0],
-              std::numeric_limits<size_t>::max());
-}
-
-TEST(GraphTest, TestBellmanFordEmpty) {
-    Graph<int, int> graph(4, HashInt);
-
-    EXPECT_THROW(BellmanFord(graph, 0), std::out_of_range);
-}
-
-TEST(GraphTest, TestBellmanFordInvalidStart) {
-    Graph<int, int> graph(4, HashInt);
-
-    graph.AddVertex(0);
-
-    EXPECT_THROW(BellmanFord(graph, 1), std::out_of_range);
-}
-
-TEST(GraphTest, TestBellmanFordZeroWeights) {
-    Graph<int, int> graph(4, HashInt);
-
-    for (int i = 0; i < 3; i++)
-        graph.AddVertex(i);
-
-    graph.AddEdge(0, 1, 0);
-    graph.AddEdge(1, 2, 0);
-
-    auto result = BellmanFord(graph, 0);
-
-    ASSERT_EQ(result.distances.GetLength(), 3u);
-
-    EXPECT_EQ(result.distances[0], 0);
-    EXPECT_EQ(result.distances[1], 0);
-    EXPECT_EQ(result.distances[2], 0);
-}
-
-TEST(GraphTest, TestShortestPathsComparison) {
-    Graph<int, int> graph(4, HashInt);
-
-    for (int i = 0; i < 6; i++)
-        graph.AddVertex(i);
-
-    graph.AddEdge(0, 1, 4);
+    graph.AddEdge(0, 1, 9);
     graph.AddEdge(0, 2, 2);
-    graph.AddEdge(1, 2, 1);
-    graph.AddEdge(1, 3, 5);
-    graph.AddEdge(2, 3, 8);
-    graph.AddEdge(2, 4, 10);
+    graph.AddEdge(1, 2, 3);
+    graph.AddEdge(1, 3, 4);
+    graph.AddEdge(2, 4, 12);
     graph.AddEdge(3, 4, 2);
-    graph.AddEdge(3, 5, 6);
-    graph.AddEdge(4, 5, 3);
 
-    for (size_t start = 0; start < graph.VertexCount(); start++) {
-        auto dijkstra = Dijkstra(graph, start);
-        auto bellman = BellmanFord(graph, start);
+    auto result = BellmanFord(graph, 0);
 
-        ASSERT_EQ(dijkstra.distances.GetLength(),
-                  graph.VertexCount());
+    EXPECT_EQ(result.distances.Get(0), 0);
+    EXPECT_EQ(result.distances.Get(1), 5);
+    EXPECT_EQ(result.distances.Get(2), 2);
+    EXPECT_EQ(result.distances.Get(3), 9);
+    EXPECT_EQ(result.distances.Get(4), 11);
 
-        ASSERT_EQ(bellman.distances.GetLength(),
-                  graph.VertexCount());
+    EXPECT_EQ(result.previous.Get(1), 2);
+    EXPECT_EQ(result.previous.Get(2), 0);
+    EXPECT_EQ(result.previous.Get(3), 1);
+    EXPECT_EQ(result.previous.Get(4), 3);
 
-        for (size_t i = 0; i < graph.VertexCount(); i++)
-            EXPECT_EQ(dijkstra.distances[i], bellman.distances[i]);
-    }
+    EXPECT_FALSE(result.previous.ContainsKey(0));
 }
 
-TEST(GraphTest, TestRestorePath) {
-    Graph<int, int> graph(4, HashInt);
+TEST(BellmanFordTest, DisconnectedGraph) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
+
+    graph.AddVertex(0);
+    graph.AddVertex(1);
+    graph.AddVertex(2);
+
+    graph.AddEdge(0, 1, 5);
+
+    auto result = BellmanFord(graph, 0);
+
+    EXPECT_EQ(result.distances.Get(0), 0);
+    EXPECT_EQ(result.distances.Get(1), 5);
+
+    EXPECT_FALSE(result.distances.ContainsKey(2));
+    EXPECT_FALSE(result.previous.ContainsKey(2));
+}
+
+TEST(BellmanFordTest, SingleVertex) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
+
+    graph.AddVertex(0);
+
+    auto result = BellmanFord(graph, 0);
+
+    EXPECT_EQ(result.distances.Get(0), 0);
+    EXPECT_EQ(result.distances.GetSize(), 1u);
+    EXPECT_EQ(result.previous.GetSize(), 0u);
+}
+
+TEST(BellmanFordTest, InvalidStart) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
+
+    graph.AddVertex(0);
+
+    EXPECT_THROW(BellmanFord(graph, 5), std::invalid_argument);
+}
+
+TEST(RestorePathTest, DijkstraPath) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
 
     for (int i = 0; i < 4; i++)
         graph.AddVertex(i);
 
-    graph.AddEdge(0, 1, 2);
-    graph.AddEdge(1, 2, 3);
-    graph.AddEdge(0, 2, 10);
+    graph.AddEdge(0, 1, 10);
+    graph.AddEdge(0, 2, 2);
+    graph.AddEdge(2, 1, 3);
+    graph.AddEdge(1, 3, 1);
 
     auto result = Dijkstra(graph, 0);
-    auto path = RestorePath(result, 0, 2);
+    auto path = RestorePath(result, 0, 3);
 
-    ASSERT_EQ(path.GetLength(), 3u);
+    ASSERT_EQ(path.GetLength(), 4u);
 
-    EXPECT_EQ(path[0], 0u);
-    EXPECT_EQ(path[1], 1u);
-    EXPECT_EQ(path[2], 2u);
+    EXPECT_EQ(path[0], 0);
+    EXPECT_EQ(path[1], 2);
+    EXPECT_EQ(path[2], 1);
+    EXPECT_EQ(path[3], 3);
+}
 
-    auto unreachable = RestorePath(result, 0, 3);
-    EXPECT_EQ(unreachable.GetLength(), 0u);
+TEST(RestorePathTest, BellmanFordPath) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
 
-    auto single = RestorePath(result, 0, 0);
-    ASSERT_EQ(single.GetLength(), 1u);
-    EXPECT_EQ(single[0], 0u);
+    Graph<int, int> graph(std::move(dictionary));
+
+    for (int i = 0; i < 4; i++)
+        graph.AddVertex(i);
+
+    graph.AddEdge(0, 1, 10);
+    graph.AddEdge(0, 2, 2);
+    graph.AddEdge(2, 1, 3);
+    graph.AddEdge(1, 3, 1);
+
+    auto result = BellmanFord(graph, 0);
+    auto path = RestorePath(result, 0, 3);
+
+    ASSERT_EQ(path.GetLength(), 4u);
+
+    EXPECT_EQ(path[0], 0);
+    EXPECT_EQ(path[1], 2);
+    EXPECT_EQ(path[2], 1);
+    EXPECT_EQ(path[3], 3);
+}
+
+TEST(RestorePathTest, SameStartAndEnd) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
+
+    graph.AddVertex(0);
+
+    auto result = Dijkstra(graph, 0);
+    auto path = RestorePath(result, 0, 0);
+
+    ASSERT_EQ(path.GetLength(), 1u);
+    EXPECT_EQ(path[0], 0);
+}
+
+TEST(RestorePathTest, UnreachableVertex) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
+
+    graph.AddVertex(0);
+    graph.AddVertex(1);
+    graph.AddVertex(2);
+
+    graph.AddEdge(0, 1, 5);
+
+    auto result = Dijkstra(graph, 0);
+
+    EXPECT_THROW(
+        RestorePath(result, 0, 2),
+        std::out_of_range
+    );
+}
+
+TEST(RestorePathTest, InvalidStart) {
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, HashInt);
+
+    Graph<int, int> graph(std::move(dictionary));
+
+    graph.AddVertex(0);
+    graph.AddVertex(1);
+
+    graph.AddEdge(0, 1, 5);
+
+    auto result = Dijkstra(graph, 0);
+
+    EXPECT_THROW(
+        RestorePath(result, 5, 1),
+        std::out_of_range
+    );
 }

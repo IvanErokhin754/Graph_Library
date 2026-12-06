@@ -1,107 +1,106 @@
 #pragma once
 
 #include "MutableArraySequence.hpp"
-#include "HashTable.hpp"
-#include "Queue.hpp"
+#include "IDictionary.hpp"
 #include <stdexcept>
-#include <string>
+#include <memory>
 
-template<typename K, typename W> // возможно добавить key для id 
+using UL = unsigned long;
+
+template<typename K, typename W>
+struct Edge {
+    K to;
+    W weight;
+};
+
+template<typename K, typename W>
+struct Vertex {
+    MutableArraySequence<Edge<K, W>> neighbours;
+};
+
+template<typename K, typename W> 
 class Graph {
 private:
+    UL edge_count = 0;
 
-    // using ID = unsigned long; вместо size_t
-    // struct Vertex {
-    // 
-    //};
-
-    // добавить vertex, произвольный тип 
-    struct Edge {
-        size_t to;
-        W weight;
-    };
-    
-    size_t count_edge = 0;
-
-    MutableArraySequence<MutableArraySequence<Edge>> adjacency;
-    MutableArraySequence<T> names;
-    HashTable<T, size_t> ids; // IDictionary
+    std::unique_ptr<IDictionary<K, Vertex<K,W>>> vertices;
 
 public:
-    Graph(size_t bucket_count_, size_t (*hash_func)(const T& key)) : adjacency(), names(), ids(bucket_count_, hash_func) {} // IDictionary()
+    Graph(std::unique_ptr<IDictionary<K, Vertex<K, W>>> other_vertices) {
+        if (!other_vertices)
+            throw std::invalid_argument("Graph() : Dictionary with other_vertices is NULL");
 
-    void AddVertex(const T& name) {
-        if (ids.ContainsKey(name))
-            throw std::invalid_argument("AddVertex() : Ids already contains that vertex");
+        if (other_vertices->GetSize() != 0)
+            throw std::invalid_argument("Graph() : Other dictionary is not empty");
+
+        vertices = std::move(other_vertices);
+    } 
+
+    bool HasEdge(const K& from, const K& to) const {
+        if (!vertices->ContainsKey(from) || !vertices->ContainsKey(to))
+            return false;
         
-        ids.Add(name, names.GetLength());
-        names.Append(name);
-        adjacency.Append(MutableArraySequence<Edge>{});
-    }
+        const auto &first = vertices->Get(from).neighbours;
 
-    void AddEdge(const T& from, const T& to, const W& weight) {
-        auto id_from = ids.Get(from);
-        auto id_to = ids.Get(to);
-
-        if (id_from == id_to)
-            throw std::logic_error("AddEdge(): Identical vertixes");
-    
-        if (HasEdge(from, to)) 
-            throw std::logic_error("AddEdge() : Edge already created");
-
-        if (weight < W{})
-            throw std::invalid_argument("AddAge() : Negative weigth");
-
-        adjacency[id_from].Append(Edge{id_to, weight});
-        adjacency[id_to].Append(Edge{id_from, weight});
-
-        count_edge++;
-    }
-    
-    bool HasEdge(const T& from, const T& to) const {
-        size_t id_from = ids.Get(from);
-        size_t id_to = ids.Get(to);
-
-        const auto& list_from = adjacency[id_from];
-        const auto& list_to = adjacency[id_to];
-
-        bool use_from = list_from.GetLength() <= list_to.GetLength();
-
-        const auto& neighbours = use_from ? list_from : list_to;
-        size_t target_id = use_from ? id_to : id_from;
-
-        for (size_t i = 0; i < neighbours.GetLength(); i++) {
-            if (neighbours[i].to == target_id)
+        for (UL i = 0; i < first.GetLength(); i++) {
+            if (first[i].to == to)
                 return true;
         }
 
         return false;
     }
 
-    bool HasVertex(const T& name) const {
-        return ids.ContainsKey(name);
+    bool HasVertex(const K &key) const {
+        return vertices->ContainsKey(key);
     }
 
-    size_t GetVertexId(const T& name) const { // 
-        return ids.Get(name);
+    void AddVertex(const K& key) {
+        if (vertices->ContainsKey(key))
+            throw std::invalid_argument("AddVertex() : Vertex already exists");
+
+        vertices->Add(key, Vertex<K, W>{});
     }
 
-    const T& GetVertexName(size_t id) const { //
-        return names[id];
+    void AddEdge(const K& from, const K& to, const W& weight) {
+        if (!vertices->ContainsKey(from))
+            throw std::invalid_argument("AddEdge() : First vertex is not created");
+        if (!vertices->ContainsKey(to))
+            throw std::invalid_argument("AddEdge() : Second vertex is not created");
+
+        if (from == to)
+            throw std::invalid_argument("AddEdge() : ");
+        
+        if (weight < 0)
+            throw std::invalid_argument("AddEdge() : weight is negative");
+
+        auto &first = vertices->Get(from).neighbours;
+        auto &second = vertices->Get(to).neighbours;
+
+        if (HasEdge(from, to))
+            throw std::invalid_argument("AddEdge() : Edge already exists");
+
+        first.Append({to, weight});
+        second.Append({from, weight});
+
+        edge_count++;
+    }
+    
+    const MutableArraySequence<Edge<K, W>>& GetNeighbours(const K& key) const {
+        return vertices->Get(key).neighbours;
     }
 
-    size_t VertexCount() const {
-        return names.GetLength();
+
+    UL VertexCount() const {
+        return vertices->GetSize();
     }
 
-    const MutableArraySequence<Edge>& GetNeighbours(size_t id) const {
-        return adjacency[id];
+    UL EdgeCount() const {
+        return edge_count;
     }
 
-    size_t EdgeCount() const {
-        return count_edge;
+    MutableArraySequence<K> GetVertices() const {
+        return vertices->GetKeys();
     }
 };
-
 
 

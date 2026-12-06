@@ -1,155 +1,147 @@
+#include <iostream>
+#include <fstream>
+#include <chrono>
+#include <random>
+#include <memory>
+#include <stdexcept>
+#include <climits>
+#include "Graph.hpp"
 #include "GraphAlgorithms.hpp"
 
-#include <chrono>
-#include <fstream>
-#include <iostream>
-#include <iomanip>
-#include <stdexcept>
-#include <functional>
-#include <cstddef>
+Graph<int, int> GenerateGraph(size_t vertex_count, size_t edge_count, bool star = false) {
+    if (vertex_count == 0 || vertex_count > INT_MAX)
+        throw std::invalid_argument("GenerateGraph() : Invalid vertex count");
 
-size_t HashInt(const int& key) {
-    return std::hash<int>{}(key);
+    unsigned long long max_edges = 1ULL * vertex_count * (vertex_count - 1) / 2;
+
+    if (edge_count < vertex_count - 1 || edge_count > max_edges)
+        throw std::invalid_argument("GenerateGraph() : Invalid edge count");
+
+    auto dictionary = std::make_unique<HashTable<int, Vertex<int, int>>>(4, Hash<int>);
+    Graph<int, int> graph(std::move(dictionary));
+
+    std::mt19937 generator(52);
+    std::uniform_int_distribution<int> vertex_dist(0, static_cast<int>(vertex_count - 1));
+    std::uniform_int_distribution<int> weight_dist(1, 100);
+
+    for (size_t i = 0; i < vertex_count; i++)
+        graph.AddVertex(static_cast<int>(i));
+
+    for (size_t i = 1; i < vertex_count; i++) {
+        int from = star ? 0 : static_cast<int>(i - 1);
+        graph.AddEdge(from, static_cast<int>(i), weight_dist(generator));
+    }
+
+    while (graph.EdgeCount() < edge_count) {
+        int from = vertex_dist(generator);
+        int to = vertex_dist(generator);
+
+        if (from == to || graph.HasEdge(from, to))
+            continue;
+
+        graph.AddEdge(from, to, weight_dist(generator));
+    }
+
+    return graph;
 }
 
-void Benchmark(const Graph<int, int>& graph, size_t start) {
-    using Clock = std::chrono::steady_clock;
-    using Duration = std::chrono::duration<double, std::micro>;
+bool CompareDistances(const ShortestPathResult<int, int> &first, const ShortestPathResult<int, int> &second) {
+    if (first.distances.GetSize() != second.distances.GetSize())
+        return false;
 
-    const int repeats = 10;
+    auto keys = first.distances.GetKeys();
+
+    for (size_t i = 0; i < keys.GetLength(); i++) {
+        if (!second.distances.ContainsKey(keys[i]))
+            return false;
+
+        if (first.distances.Get(keys[i]) != second.distances.Get(keys[i]))
+            return false;
+    }
+
+    return true;
+}
+
+void RunBenchmark(std::ofstream &file, const std::string &experiment, size_t vertex_count, size_t edge_count, int repeats, bool star = false) {
+    if (repeats <= 0)
+        throw std::invalid_argument("RunBenchmark() : Invalid repeat count");
+
+    auto graph = GenerateGraph(vertex_count, edge_count, star);
 
     double dijkstra_time = 0;
     double bellman_time = 0;
-    bool equal = true;
+
+    auto expected = Dijkstra(graph, 0);
+    auto bellman_result = BellmanFord(graph, 0);
+
+    if (expected.distances.GetSize() != graph.VertexCount())
+        throw std::logic_error("Generated graph is not connected");
+
+    if (!CompareDistances(expected, bellman_result))
+        throw std::logic_error("Algorithms returned different results");
 
     for (int i = 0; i < repeats; i++) {
-        auto begin = Clock::now();
-        auto dijkstra = Dijkstra(graph, start);
-        auto end = Clock::now();
+        for (int j = 0; j < 2; j++) {
+            int algorithm = (i + j) % 2;
 
-        dijkstra_time += Duration(end - begin).count();
+            auto start = std::chrono::steady_clock::now();
 
-        begin = Clock::now();
-        auto bellman = BellmanFord(graph, start);
-        end = Clock::now();
+            auto result = algorithm == 0 ? Dijkstra(graph, 0) : BellmanFord(graph, 0);
 
-        bellman_time += Duration(end - begin).count();
+            auto end = std::chrono::steady_clock::now();
 
-        for (size_t j = 0; j < graph.VertexCount(); j++) {
-            if (dijkstra.distances[j] != bellman.distances[j])
-                equal = false;
+            double duration = std::chrono::duration<double, std::micro>(end - start).count();
+
+            if (algorithm == 0)
+                dijkstra_time += duration;
+            else
+                bellman_time += duration;
+
+            if (!CompareDistances(expected, result))
+                throw std::logic_error("Algorithms returned different results");
         }
     }
 
     dijkstra_time /= repeats;
     bellman_time /= repeats;
 
-    std::cout << "\nVertices: " << graph.VertexCount() << '\n';
-    std::cout << "Edges: " << graph.EdgeCount() << '\n';
+    std::cout << "Experiment: " << experiment << std::endl;
+    std::cout << "Vertices: " << vertex_count << std::endl;
+    std::cout << "Edges: " << edge_count << std::endl;
+    std::cout << "Topology: " << (star ? "Star" : "Chain") << std::endl;
     std::cout << "Dijkstra: " << dijkstra_time << " us\n";
     std::cout << "Bellman-Ford: " << bellman_time << " us\n";
+    std::cout << std::endl;
 
-    std::cout << "Results: "
-              << (equal ? "MATCH" : "MISMATCH") << '\n';
+    file << experiment << ',' << (star ? "star" : "chain") << ',' << vertex_count << ',' << edge_count << ',' << repeats << ',' << dijkstra_time << ',' << bellman_time << std::endl;
+}
 
-    if (!equal)
-        return;
+int main()
+{
+    std::ofstream file("benchmark.csv");
 
-    std::ifstream check("benchmark.csv");
+    if (!file.is_open()) {
+        std::cerr << "Cannot open benchmark.csv\n";
+        return 1;
+    }
 
-    bool need_header = !check.is_open() ||
-        check.peek() == std::ifstream::traits_type::eof();
+    file << "experiment,topology,vertices,edges,repeats,dijkstra_us,bellman_ford_us\n";
 
-    check.close();
+    const int repeats = 30;
 
-    std::ofstream file("benchmark.csv", std::ios::app);
+    size_t vertices[] = {100, 500, 1000, 2500, 5000, 10000};
+    size_t edges[] = {999, 3000, 10000, 30000};
 
-    if (!file)
-        throw std::runtime_error("Cannot open benchmark.csv");
+    for (size_t vertex_count : vertices)
+        RunBenchmark(file, "Vertices", vertex_count, vertex_count * 3, repeats);
 
-    if (need_header)
-        file << "vertices,edges,start,dijkstra_us,bellman_ford_us\n";
+    for (size_t edge_count : edges)
+        RunBenchmark(file, "Edges", 1000, edge_count, repeats);
 
-    file << std::setprecision(12)
-         << graph.VertexCount() << ','
-         << graph.EdgeCount() << ','
-         << start << ','
-         << dijkstra_time << ','
-         << bellman_time << '\n';
+    RunBenchmark(file, "Topology", 1000, 999, repeats, false);
+    RunBenchmark(file, "Topology", 1000, 999, repeats, true);
 
     file.close();
 
-    if (!file)
-        throw std::runtime_error("Cannot write benchmark.csv");
-
-    std::cout << "Results saved to benchmark.csv\n";
-}
-
-int main() {
-    while (true) {
-        int n, m;
-
-        std::cout << "\nEnter number of vertices (0 - exit): ";
-
-        if (!(std::cin >> n))
-            return 1;
-
-        if (n == 0)
-            return 0;
-
-        if (n < 0) {
-            std::cout << "Invalid number of vertices\n";
-            continue;
-        }
-
-        std::cout << "Enter number of edges: ";
-
-        if (!(std::cin >> m))
-            return 1;
-
-        if (m < 0 || m > 1LL * n * (n - 1) / 2) {
-            std::cout << "Invalid number of edges\n";
-            continue;
-        }
-
-        Graph<int, int> graph(
-            static_cast<size_t>(n) * 2 + 1,
-            HashInt
-        );
-
-        for (int i = 0; i < n; i++)
-            graph.AddVertex(i);
-
-        std::cout << "Enter edges (from to weight):\n";
-
-        for (int i = 0; i < m;) {
-            int from, to, weight;
-
-            if (!(std::cin >> from >> to >> weight))
-                return 1;
-
-            try {
-                graph.AddEdge(from, to, weight);
-                i++;
-            }
-            catch (const std::exception& e) {
-                std::cout << e.what() << '\n';
-                std::cout << "Enter edge again: ";
-            }
-        }
-
-        size_t start;
-
-        std::cout << "Enter start vertex: ";
-
-        if (!(std::cin >> start))
-            return 1;
-
-        try {
-            Benchmark(graph, start);
-        }
-        catch (const std::exception& e) {
-            std::cout << "Error: " << e.what() << '\n';
-        }
-    }
+    return 0;
 }

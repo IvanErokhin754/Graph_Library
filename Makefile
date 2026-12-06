@@ -25,11 +25,13 @@ SFML_LIBS := -L$(SFML_PATH)/lib \
 
 # ---------- FILES ----------
 
-SRC := src/main.cpp
+SRC := src/visualizer.cpp
 APP := main
 
 TEST_SRC := tests/test_Graph.cpp \
-tests/test_Heap.cpp
+tests/test_Heap.cpp \
+tests/test_ConnectedComponents.cpp \
+tests/test_TransportNetwork.cpp
 
 TEST_BIN := tests_run
 
@@ -39,11 +41,6 @@ SAN_TEST_BIN := tests_asan
 HEADERS := $(wildcard include/*.hpp)
 
 GTEST_FLAGS := $(shell pkg-config --cflags --libs gtest_main)
-
-visualizer_run:
-	clang++ -std=c++20 -Wall -Wextra -Iinclude -O2 \
-	src/visualizer.cpp -o visualizer_run \
-	$$(pkg-config --cflags --libs sfml-graphics)
 
 
 # ---------- DEFAULT BUILD ----------

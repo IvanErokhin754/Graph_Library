@@ -1,173 +1,36 @@
 #pragma once
 
 #include "Graph.hpp"
+#include "Queue.hpp"
 #include "MinHeap.hpp"
-#include <limits>
-#include <stdexcept>
+#include "MutableArraySequence.hpp"
+#include "HashTable.hpp"
+#include "Hash.hpp"
 
-template<typename W>
-struct QueueEntry {
-    size_t vertex;
-    W distance;
+template<typename K, typename W>
+MutableArraySequence<K> BFS(const Graph<K, W> &graph, const K &start) {
+    if (!graph.HasVertex(start))
+        throw std::out_of_range("BFS() : Start vertex not found");
 
-    bool operator<(const QueueEntry& other) const {
-        return distance < other.distance;
-    }
-};
-
-template<typename W>
-struct ShortestPathResult {
-    MutableArraySequence<W> distances;
-    MutableArraySequence<size_t> previous;
-};
-template<typename T, typename W>
-void DFSVisit(const Graph<T, W>& graph, size_t vertex, MutableArraySequence<bool>& visited, MutableArraySequence<size_t>& result) {
-    visited[vertex] = true;
-    result.Append(vertex);
-
-    const auto& neighbours = graph.GetNeighbours(vertex);
-
-    for (size_t i = 0; i < neighbours.GetLength(); i++) {
-        size_t temp_vertex = neighbours[i].to;
-        if (!visited[temp_vertex]) {
-            DFSVisit(graph, neighbours[i].to, visited, result);
-        }
-            
-    }
-}
-
-template<typename T, typename W>
-MutableArraySequence<size_t> BFS(const Graph<T, W>& graph, size_t start) {
-    if (start >= graph.VertexCount())
-        throw std::out_of_range("BFS(): Invalid start index");
-    
-    Queue<size_t> queue;
-
-    MutableArraySequence<bool> visited;
-    MutableArraySequence<size_t> result;
-
-    visited.Resize(graph.VertexCount());
-
-    for (size_t i = 0; i < visited.GetLength(); i++) {
-        visited[i] = 0;
-    }
+    MutableArraySequence<K> result;
+    Queue<K> queue;
+    HashTable<K, bool> visited(4, Hash);
 
     queue.Push(start);
-
-    visited[start] = 1;
+    visited.Add(start, true);
 
     while (!queue.IsEmpty()) {
-        size_t vertex = queue.Front();
+        auto vertex_key = queue.Front();
         queue.Pop();
+
+        result.Append(vertex_key);
         
-        result.Append(vertex);
-
-        const auto& neighbours = graph.GetNeighbours(vertex);
-
-        for (size_t i = 0; i < neighbours.GetLength(); i++) {
-            size_t neighbour = neighbours[i].to;
-            if (!visited[neighbour]) {
-                queue.Push(neighbour);
-                visited[neighbour] = true;
-            }    
-        }
-    }
-
-    return result;
-}
-
-template<typename T, typename W>
-MutableArraySequence<size_t> DFS(const Graph<T, W>& graph, size_t start) {
-    if (start >= graph.VertexCount())
-        throw std::out_of_range("DFS(): Invalid start index");
-    
-    MutableArraySequence<bool> visited;
-    MutableArraySequence<size_t> result;
-
-    visited.Resize(graph.VertexCount());
-
-    for (size_t i = 0; i < visited.GetLength(); i++) {
-        visited[i] = false;
-    }
-
-    DFSVisit(graph, start, visited, result);
-
-    return result;
-}
-
-template<typename T, typename W>
-MutableArraySequence<MutableArraySequence<size_t>> ConnectedComponents(const Graph<T, W>& graph) {
-    MutableArraySequence<bool> visited;
-
-    visited.Resize(graph.VertexCount());
-
-    for (size_t i = 0; i < visited.GetLength(); i++) {
-        visited[i] = false;
-    }
-
-    MutableArraySequence<MutableArraySequence<size_t>> result;
-
-    for (size_t i = 0; i < graph.VertexCount(); i++) {
-        if (!visited[i]) {
-            MutableArraySequence<size_t> component;
-
-            DFSVisit(graph, i, visited, component);
-
-            result.Append(component);
-        }
-    }
-
-    return result;
-}
-
-template<typename T, typename W>
-ShortestPathResult<W> Dijkstra(const Graph<T, W>& graph, size_t start) {
-
-    if (start >= graph.VertexCount())
-        throw std::out_of_range("Dijkstra(): Invalid start index");
-
-    const W INF = std::numeric_limits<W>::max();
-    const size_t NO_VERTEX = std::numeric_limits<size_t>::max();
-
-    ShortestPathResult<W> result;
-    MinHeap<QueueEntry<W>> queue;
-
-    result.distances.Resize(graph.VertexCount());
-    result.previous.Resize(graph.VertexCount());
-
-    for (size_t i = 0; i < graph.VertexCount(); i++) {
-        result.distances[i] = INF;
-        result.previous[i] = NO_VERTEX;
-    }
-
-    result.distances[start] = W{};
-    queue.Push({start, W{}});
-
-    while (!queue.IsEmpty()) {
-        auto current = queue.Top();
-        queue.Pop();
-
-        size_t vertex = current.vertex;
-
-        if (current.distance > result.distances[vertex])
-            continue;
-
-        const auto& neighbours = graph.GetNeighbours(vertex);
-
-        for (size_t i = 0; i < neighbours.GetLength(); i++) {
-            size_t neighbour = neighbours[i].to;
-            W weight = neighbours[i].weight;
-
-            if (weight > INF - current.distance)
-                continue;
-
-            W new_distance = current.distance + weight;
-
-            if (new_distance < result.distances[neighbour]) {
-                result.distances[neighbour] = new_distance;
-                result.previous[neighbour] = vertex;
-
-                queue.Push({neighbour, new_distance});
+        const auto &neighbours = graph.GetNeighbours(vertex_key);
+        for (UL i = 0; i < neighbours.GetLength(); i++) {
+            auto neighbour_key = neighbours[i].to;
+            if (!visited.ContainsKey(neighbour_key)) {
+                queue.Push(neighbour_key);
+                visited.Add(neighbour_key, true);
             }
         }
     }
@@ -175,50 +38,145 @@ ShortestPathResult<W> Dijkstra(const Graph<T, W>& graph, size_t start) {
     return result;
 }
 
-template<typename T, typename W>
-ShortestPathResult<W> BellmanFord(const Graph<T, W>& graph, size_t start) {
-    size_t n = graph.VertexCount();
+template<typename K, typename W>
+void DFSVisit(const Graph<K, W> &graph, const K &vertex, MutableArraySequence<K> &result, HashTable<K, bool> &visited) {
+    visited.Add(vertex, true);
+    result.Append(vertex);
 
-    if (start >= n)
-        throw std::out_of_range("BellmanFord(): Invalid start index");
+    const auto &neighbours = graph.GetNeighbours(vertex);
+
+    for (size_t i = 0; i < neighbours.GetLength(); i++) {
+        const auto &neighbour_key = neighbours[i].to;
+        if (!visited.ContainsKey(neighbour_key))
+            DFSVisit(graph, neighbour_key, result, visited);
+    }
+}
+
+template<typename K, typename W>
+MutableArraySequence<K> DFS(const Graph<K, W> &graph, const K &start) {
+    if (!graph.HasVertex(start))
+        throw std::out_of_range("DFS() : Start vertex not found");
     
-    const W INF = std::numeric_limits<W>::max(); // std::numeric_limits заменить
-    const size_t NO_VERTEX = std::numeric_limits<size_t>::max(); // size_t использовать 
+    MutableArraySequence<K> result;
+    HashTable<K, bool> visited(4, Hash);
 
-    ShortestPathResult<W> result;
+    DFSVisit(graph, start, result, visited);
 
-    result.distances.Resize(n);
-    result.previous.Resize(n);
+    return result;
+}
 
-    for (size_t i = 0; i < n; i++) {
-        result.distances[i] = INF;
-        result.previous[i] = NO_VERTEX;
+template<typename K, typename W>
+MutableArraySequence<MutableArraySequence<K>> ConnectedComponents(const Graph<K, W>& graph) {
+    MutableArraySequence<MutableArraySequence<K>> result;
+    HashTable<K, bool> visited(4, Hash);
+
+    auto vertices = graph.GetVertices();
+
+    
+    for (size_t i = 0; i < vertices.GetLength(); i++) {
+        if (!visited.ContainsKey(vertices[i])) {
+            MutableArraySequence<K> component;
+
+            DFSVisit(graph, vertices[i], component, visited);
+
+            result.Append(component);
+        }   
     }
 
-    result.distances[start] = W{};
+    return result;
+}
 
-    for (size_t iteration = 0; iteration < n - 1; iteration++) {
-        bool changed = false;
+template<typename K, typename W>
+struct ShortestPathResult {
+    HashTable<K, W> distances;
+    HashTable<K, K> previous;
+};
+
+template<typename K, typename W>
+struct QueueEntry {
+    K vertex_key;
+    W distance;
+
+    bool operator<(const QueueEntry &other) const {
+        return distance < other.distance;
+    }
+};
+
+template<typename K, typename W>
+ShortestPathResult<K, W> Dijkstra(const Graph<K, W> &graph, const K &start) {
+    if (!graph.HasVertex(start))
+        throw std::invalid_argument("Dijkstra() : Start vertex is not created");
+
+    HashTable<K, W> distances(4, Hash);
+    HashTable<K, K> previous(4, Hash);
+
+    MinHeap<QueueEntry<K, W>> queue;
+
+    distances.Add(start, W{0});
+    queue.Push({start, W{0}});
+
+    while (!queue.IsEmpty()) {
+        auto current = queue.Top();
+        queue.Pop();
+        if (current.distance > distances.Get(current.vertex_key))
+            continue;
         
-        for (size_t vertex = 0; vertex < n; vertex++) {
-            if (result.distances[vertex] == INF)
+        const auto &neighbours = graph.GetNeighbours(current.vertex_key);
+
+        for (size_t i = 0; i < neighbours.GetLength(); i++) {
+            const auto &neighbour = neighbours[i];
+
+            W new_distance = current.distance + neighbour.weight;
+
+            if (!distances.ContainsKey(neighbour.to)) {
+                distances.Add(neighbour.to, new_distance);
+                previous.Add(neighbour.to, current.vertex_key);
+                queue.Push({neighbour.to, new_distance});
+            }
+
+            else if (new_distance < distances.Get(neighbour.to)){
+                distances.Set(neighbour.to, new_distance);
+                previous.Set(neighbour.to, current.vertex_key);
+                queue.Push({neighbour.to, new_distance});
+            }
+        }
+    }
+
+    return {distances, previous};
+}
+
+template<typename K, typename W>
+ShortestPathResult<K, W> BellmanFord(const Graph<K, W> &graph, const K& start) {
+    if (!graph.HasVertex(start))
+        throw std::invalid_argument("Start vertex not found");
+
+    HashTable<K, W> distances(4, Hash);
+    HashTable<K, K> previous(4, Hash);
+
+    distances.Add(start, W{0});
+
+    auto vertices = graph.GetVertices();
+
+    for (size_t i = 0; i < vertices.GetLength() - 1; i++) {
+        bool changed = false;
+        for (size_t j = 0; j < vertices.GetLength(); j++) {
+            if (!distances.ContainsKey(vertices[j]))
                 continue;
-            
-            const auto& neighbours = graph.GetNeighbours(vertex);
 
-            for (size_t i = 0; i < neighbours.GetLength(); i++) {
-                size_t neighbour = neighbours[i].to;
-                W weight = neighbours[i].weight;
+            const auto &neighbours = graph.GetNeighbours(vertices[j]);
 
-                if (weight > INF - result.distances[vertex])
-                    continue;
-                
-                W new_distance = result.distances[vertex] + weight;
+            for (size_t k = 0; k < neighbours.GetLength(); k++) {
+                W new_distance = distances.Get(vertices[j]) + neighbours[k].weight;
 
-                if (new_distance < result.distances[neighbour]) {
-                    result.distances[neighbour] = new_distance;
-                    result.previous[neighbour] = vertex;
+                if (!distances.ContainsKey(neighbours[k].to)) {
+                    distances.Add(neighbours[k].to, new_distance);
+                    previous.Add(neighbours[k].to, vertices[j]);
+                    changed = true;
+                }
 
+                else if (new_distance < distances.Get(neighbours[k].to)) {
+                    distances.Set(neighbours[k].to, new_distance);
+                    previous.Set(neighbours[k].to, vertices[j]);
                     changed = true;
                 }
             }
@@ -228,41 +186,29 @@ ShortestPathResult<W> BellmanFord(const Graph<T, W>& graph, size_t start) {
             break;
     }
 
-    return result;
-} 
+    return {distances, previous};
+}
 
-template<typename W>
-MutableArraySequence<size_t> RestorePath(const ShortestPathResult<W>& result, size_t start, size_t finish) {
-    size_t n = result.distances.GetLength();
+template<typename K, typename W>
+MutableArraySequence<K> RestorePath(const ShortestPathResult<K, W> &result, const K& start, const K& end) {
+    MutableArraySequence<K> path;
 
-    if (start >= n || finish >= n)
-        throw std::out_of_range("RestorePath(): Invalid vertex index");
-
-    const W INF = std::numeric_limits<W>::max();
-    const size_t NO_VERTEX = std::numeric_limits<size_t>::max();
-
-    MutableArraySequence<size_t> path;
-
-    if (result.distances[finish] == INF)
-        return path;
+    if (!result.distances.ContainsKey(end))
+        throw std::out_of_range("RestorePath() : End vertex is unreachable");
     
-    size_t current = finish;
+    if (!result.distances.ContainsKey(start))
+        throw std::out_of_range("RestorePath() : Start vertex not found");
 
+    K current = end;
     while (current != start) {
         path.Append(current);
-        current = result.previous[current];
-
-        if (current == NO_VERTEX || current >= n)
-            throw std::logic_error("RestorePath(): Invalid path");
-        
-        if (path.GetLength() >= n)
-            throw std::logic_error("RestorePath(): Cycle in path");
+        current = result.previous.Get(current);
     }
 
     path.Append(start);
 
     for (size_t i = 0; i < path.GetLength() / 2; i++) {
-        std::swap(path[i], path[path.GetLength() - 1 - i]);
+        std::swap(path[i], path[path.GetLength() - i - 1]);
     }
 
     return path;

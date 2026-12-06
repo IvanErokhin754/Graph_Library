@@ -49,7 +49,7 @@ public:
         buckets.Resize(bucket_count);
     }
 
-    void Add(const Key &key, const Value &value) {
+    void Add(const Key &key, const Value &value) override {
         if (ContainsKey(key)) {
             throw std::logic_error("Add() : Duplicate key");
         }
@@ -64,7 +64,7 @@ public:
         }
     }
 
-    const Value& Get(const Key &key) const {
+    const Value& Get(const Key &key) const override {
         if (buckets.GetSize() == 0) {
             throw std::logic_error("Get() : Table is empty");
         }
@@ -79,7 +79,7 @@ public:
         throw std::out_of_range("Get() : Key not found");
     }
 
-    void Set(const Key &key, const Value &value) {
+    void Set(const Key &key, const Value &value) override {
         size_t index = hash(key) % bucket_count;
 
         for (auto &entry : buckets[index]) {
@@ -92,7 +92,7 @@ public:
         throw std::out_of_range("Set() : key not found");
     }
 
-    size_t GetSize() const {
+    size_t GetSize() const override {
         return size;
     }
 
@@ -109,7 +109,7 @@ public:
         bucket_count = min_bucket_count;
     }
 
-    bool ContainsKey(const Key &key) const {
+    bool ContainsKey(const Key &key) const override {
         size_t index = hash(key) % bucket_count;
 
         for (const auto &entry : buckets[index]) {
@@ -120,7 +120,7 @@ public:
         return false;
     }
 
-    void Remove(const Key &key) {    
+    void Remove(const Key &key) override {    
         size_t index = hash(key) % bucket_count;
         size_t i = 0;
 
@@ -164,8 +164,35 @@ public:
         bucket_count = new_bucket_count;
     }
  
-    size_t GetCapacity() const {
+    size_t GetCapacity() const override {
         return buckets.GetCapacity();
+    }
+
+    Value& Get(const Key& key) override {
+        if (buckets.GetSize() == 0) {
+            throw std::logic_error("Get() : Table is empty");
+        }
+
+        size_t index = hash(key) % bucket_count;
+
+        for (auto &entry : buckets[index]) {
+            if (entry.first == key)
+                return entry.second;
+        }
+
+        throw std::out_of_range("Get() : Key not found");
+    }
+
+    MutableArraySequence<Key> GetKeys() const override {
+        MutableArraySequence<Key> result;
+
+        for (size_t i = 0; i < buckets.GetSize(); i++) {
+            for (const auto &entry : buckets[i]) {
+                result.Append(entry.first);
+            }
+        }
+
+        return result;
     }
 };
 
